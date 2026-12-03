@@ -42,7 +42,35 @@
     <div class="field"><label for="email">Email administrator</label><input id="email" type="email" autocomplete="username" placeholder="admin@sekolah.sch.id"></div>
     <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Password akun Supabase"></div>
     <button id="loginBtn" style="width:100%">Masuk</button>
+    <button id="forgotPasswordBtn" class="secondary" style="width:100%;margin-top:10px">Lupa Password?</button>
     <div id="loginMsg" aria-live="polite"></div>
+  </section>
+
+  <section id="forgotPanel" class="panel login hidden">
+    <h2 style="margin:0">Lupa Password Administrator</h2>
+    <p class="muted">Masukkan email administrator. Kami akan mengirim tautan pemulihan ke email tersebut.</p>
+    <div class="field">
+      <label for="resetEmail">Email administrator</label>
+      <input id="resetEmail" type="email" autocomplete="email" placeholder="nama@email.com">
+    </div>
+    <button id="sendResetBtn" style="width:100%">Kirim tautan pemulihan</button>
+    <button id="backToLoginBtn" class="secondary" style="width:100%;margin-top:10px">Kembali ke Login</button>
+    <div id="forgotMsg" aria-live="polite"></div>
+  </section>
+
+  <section id="recoveryPanel" class="panel login hidden">
+    <h2 style="margin:0">Buat Password Baru</h2>
+    <p class="muted">Masukkan password baru untuk akun administrator Anda.</p>
+    <div class="field">
+      <label for="newPassword">Password baru</label>
+      <input id="newPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Minimal 8 karakter">
+    </div>
+    <div class="field">
+      <label for="confirmNewPassword">Ulangi password baru</label>
+      <input id="confirmNewPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Ulangi password baru">
+    </div>
+    <button id="saveNewPasswordBtn" style="width:100%">Simpan Password Baru</button>
+    <div id="recoveryMsg" aria-live="polite"></div>
   </section>
 
   <section id="appPanel" class="hidden">
@@ -107,21 +135,45 @@
     el.appendChild(div);
   };
 
+  function showOnlyPanel(panelId) {
+    ["loginPanel", "forgotPanel", "recoveryPanel", "appPanel"].forEach(id => {
+      $(id).classList.toggle("hidden", id !== panelId);
+    });
+  }
+
   function init() {
     if (!window.supabase) {
       showMessage($("loginMsg"), "Library Supabase gagal dimuat. Periksa koneksi internet.", "error");
       return;
     }
     if (SUPABASE_URL.startsWith("ISI_") || SUPABASE_PUBLISHABLE_KEY.startsWith("ISI_")) {
-      showMessage($("loginMsg"), "Konfigurasi belum diisi. Masukkan Project URL dan Publishable Key pada bagian konfigurasi file index.html.", "info");
+      showMessage($("loginMsg"), "Konfigurasi Supabase belum diisi pada index.html.", "info");
       return;
     }
+
     sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+    // Supabase mengirim event PASSWORD_RECOVERY setelah tautan email dibuka.
+    sb.auth.onAuthStateChange(async (event, session) => {
+      if (event === "PASSWORD_RECOVERY") {
+        showOnlyPanel("recoveryPanel");
+        return;
+      }
+
+      if (event === "SIGNED_IN" && session?.user) {
+        // Hindari membuka dashboard saat sesi sedang dalam proses pemulihan password.
+        if (window.location.hash.includes("type=recovery")) {
+          showOnlyPanel("recoveryPanel");
+          return;
+        }
+        await enterApp(session.user);
+      }
+    });
+
     checkSession();
   }
 
-  
-async function enterApp(user) {
+  async function enterApp(user) {
     // Baca profil milik akun yang baru saja berhasil login.
     const { data: profile, error } = await sb
       .from("profiles")
@@ -179,6 +231,75 @@ async function enterApp(user) {
     }
   }
 
+  $("forgotPasswordBtn").addEventListener("click", () => {
+    $("resetEmail").value = $("email").value.trim();
+    $("forgotMsg").innerHTML = "";
+    showOnlyPanel("forgotPanel");
+  });
+
+  $("backToLoginBtn").addEventListener("click", () => {
+    $("loginMsg").innerHTML = "";
+    showOnlyPanel("loginPanel");
+  });
+
+  $("sendResetBtn").addEventListener("click", async () => {
+    const email = $("resetEmail").value.trim();
+    if (!email) {
+      showMessage($("forgotMsg"), "Masukkan email administrator terlebih dahulu.", "error");
+      return;
+    }
+
+    $("sendResetBtn").disabled = true;
+    $("sendResetBtn").textContent = "Mengirim...";
+    const redirectTo = window.location.origin + window.location.pathname;
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo });
+    $("sendResetBtn").disabled = false;
+    $("sendResetBtn").textContent = "Kirim tautan pemulihan";
+
+    if (error) {
+      showMessage($("forgotMsg"), `Gagal mengirim email: ${error.message}`, "error");
+      return;
+    }
+
+    showMessage(
+      $("forgotMsg"),
+      "Permintaan pemulihan diproses. Periksa Inbox dan folder Spam Gmail Anda.",
+      "ok"
+    );
+  });
+
+  $("saveNewPasswordBtn").addEventListener("click", async () => {
+    const password = $("newPassword").value;
+    const confirmation = $("confirmNewPassword").value;
+
+    if (password.length < 8) {
+      showMessage($("recoveryMsg"), "Password minimal 8 karakter.", "error");
+      return;
+    }
+    if (password !== confirmation) {
+      showMessage($("recoveryMsg"), "Konfirmasi password tidak sama.", "error");
+      return;
+    }
+
+    $("saveNewPasswordBtn").disabled = true;
+    $("saveNewPasswordBtn").textContent = "Menyimpan...";
+    const { error } = await sb.auth.updateUser({ password });
+    $("saveNewPasswordBtn").disabled = false;
+    $("saveNewPasswordBtn").textContent = "Simpan Password Baru";
+
+    if (error) {
+      showMessage($("recoveryMsg"), `Password belum berhasil diubah: ${error.message}`, "error");
+      return;
+    }
+
+    showMessage($("recoveryMsg"), "Password berhasil diperbarui. Silakan masuk menggunakan password baru.", "ok");
+    await sb.auth.signOut();
+    window.history.replaceState({}, document.title, window.location.pathname);
+    $("newPassword").value = "";
+    $("confirmNewPassword").value = "";
+    setTimeout(() => showOnlyPanel("loginPanel"), 1800);
+  });
+
   $("loginBtn").addEventListener("click", async () => {
     const email = $("email").value.trim();
     const password = $("password").value;
@@ -195,8 +316,7 @@ async function enterApp(user) {
   
   $("logoutBtn").addEventListener("click", async () => {
     await sb.auth.signOut();
-    $("appPanel").classList.add("hidden");
-    $("loginPanel").classList.remove("hidden");
+    showOnlyPanel("loginPanel");
   });
 
   async function loadStats() {
