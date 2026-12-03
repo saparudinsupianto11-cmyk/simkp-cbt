@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SIMKP CBT | MIS Karya Pembangunan</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root{--teal:#087f83;--teal2:#0d9993;--bg:#f4f7f8;--ink:#172b35;--muted:#6c7d86;--line:#e3eaed;--white:#fff;--red:#b42318;--green:#067647}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,Segoe UI,Arial,sans-serif}
+    button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:10px;padding:10px 15px;background:var(--teal);color:white;font-weight:650}button:disabled{opacity:.55;cursor:not-allowed}
+    .secondary{background:#e8f2f2;color:var(--teal)}.danger{background:#fff0ef;color:var(--red)}.wrap{max-width:1180px;margin:auto;padding:22px}
+    header{background:linear-gradient(110deg,#076d73,#109b92);color:white;padding:20px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+    header h1{font-size:21px;margin:0}header p{margin:2px 0 0;color:#d9ffff;font-size:13px}
+    .panel{background:var(--white);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 4px 18px #173a4608}
+    .login{max-width:430px;margin:8vh auto}.field{display:grid;gap:6px;margin:14px 0}.field label{font-size:13px;font-weight:650;color:#40545d}
+    input,select{width:100%;padding:11px 12px;border:1px solid #cfdadd;border-radius:9px;background:#fff;color:var(--ink)}
+    input:focus,select:focus{outline:2px solid #9ad9d5;border-color:var(--teal)}
+    .muted{color:var(--muted);font-size:13px}.hidden{display:none!important}.alert{padding:11px 13px;border-radius:10px;margin:12px 0;font-size:14px}.error{background:#fff0ef;color:var(--red)}.ok{background:#eaf8f0;color:var(--green)}.info{background:#eaf4f8;color:#20566a}
+    .toprow{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:18px 0}
+    .stat{background:white;border:1px solid var(--line);border-radius:14px;padding:17px}.stat small{color:var(--muted)}.stat strong{display:block;font-size:27px;margin-top:5px}
+    .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.tabs button{background:#e8eeee;color:#42565d}.tabs button.active{background:var(--teal);color:white}
+    .section{margin-top:16px}.section h2{font-size:19px;margin:0 0 5px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row>*{flex:0 0 auto}
+    .tablewrap{overflow:auto;margin-top:14px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);white-space:nowrap}th{background:#f6f9fa;color:#52656d}
+    .pill{display:inline-block;padding:4px 9px;border-radius:20px;background:#e8f5f2;color:#08735f;font-size:12px;font-weight:700}
+    footer{text-align:center;color:var(--muted);font-size:12px;padding:24px}
+    @media(max-width:800px){.grid{grid-template-columns:repeat(2,1fr)}.wrap{padding:13px}header{padding:16px}.panel{padding:16px}}
+    @media(max-width:460px){.grid{grid-template-columns:1fr 1fr}.grid .stat strong{font-size:22px}}
+  </style>
+</head>
+<body>
+<header>
+  <div><h1>SIMKP CBT</h1><p>MIS Karya Pembangunan · Sistem Ujian Berbasis Komputer</p></div>
+  <span class="pill">V1 · ADMIN</span>
+</header>
+
+<main class="wrap">
+  <section id="loginPanel" class="panel login">
+    <h2 style="margin:0">Masuk Administrator</h2>
+    <p class="muted">Gunakan email administrator yang sudah didaftarkan di Supabase.</p>
+    <div class="field"><label for="email">Email administrator</label><input id="email" type="email" autocomplete="username" placeholder="admin@sekolah.sch.id"></div>
+    <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Password akun Supabase"></div>
+    <button id="loginBtn" style="width:100%">Masuk</button>
+    <div id="loginMsg" aria-live="polite"></div>
+  </section>
+
+  <section id="appPanel" class="hidden">
+    <div class="toprow">
+      <div><h2 style="margin:0">Dashboard Administrator</h2><div class="muted" id="welcome"></div></div>
+      <button id="logoutBtn" class="secondary">Keluar</button>
+    </div>
+    <div class="grid">
+      <div class="stat"><small>Total siswa</small><strong id="studentCount">—</strong></div>
+      <div class="stat"><small>Total kelas</small><strong id="classCount">—</strong></div>
+      <div class="stat"><small>Total guru</small><strong id="teacherCount">—</strong></div>
+      <div class="stat"><small>Bank soal</small><strong id="questionCount">—</strong></div>
+    </div>
+    <nav class="tabs">
+      <button class="active" data-tab="importTab">Import siswa</button>
+      <button data-tab="studentsTab">Data siswa</button>
+    </nav>
+
+    <section id="importTab" class="panel section">
+      <h2>Import siswa dari Excel</h2>
+      <p class="muted">Kolom wajib: NISN, NIS, Nama Lengkap, Kelas. Kolom JK bersifat opsional (L/P). Format NISN dan NIS sebagai teks agar angka nol di depan tidak hilang.</p>
+      <div class="row" style="margin:14px 0">
+        <button id="templateBtn" class="secondary">Unduh contoh CSV</button>
+        <input id="excelFile" type="file" accept=".xlsx,.xls,.csv" style="max-width:360px">
+      </div>
+      <div class="alert info">Password awal setiap siswa adalah NIS. Siswa harus mengganti password setelah login pertama. Jangan bagikan file daftar password melalui grup publik.</div>
+      <div id="previewInfo" class="muted">Belum ada file dipilih.</div>
+      <div class="tablewrap"><table id="previewTable" class="hidden"><thead><tr><th>NISN</th><th>NIS</th><th>Nama</th><th>Kelas</th><th>JK</th></tr></thead><tbody></tbody></table></div>
+      <div class="row" style="margin-top:16px">
+        <button id="importBtn" disabled>Import akun siswa</button>
+        <button id="credentialsBtn" class="secondary hidden">Unduh daftar akun hasil import</button>
+      </div>
+      <div id="importMsg" aria-live="polite"></div>
+      <div id="resultArea" class="tablewrap"></div>
+    </section>
+
+    <section id="studentsTab" class="panel section hidden">
+      <div class="toprow"><div><h2>Data siswa</h2><p class="muted">Daftar siswa yang sudah tersimpan di database.</p></div><button id="refreshStudents" class="secondary">Muat ulang</button></div>
+      <div class="field" style="max-width:320px"><label for="classFilter">Filter kelas</label><select id="classFilter"><option value="">Semua kelas</option><option>6A</option><option>6B</option><option>6C</option><option>6D</option></select></div>
+      <div id="studentTable" class="tablewrap"></div>
+    </section>
+  </section>
+</main>
+<footer>SIMKP CBT · MIS Karya Pembangunan</footer>
+
+<script>
+  // Isi dua nilai ini menggunakan Project URL dan Publishable Key milik proyek Anda.
+  // Jangan pernah menaruh Secret Key atau service_role key di file ini.
+  const SUPABASE_URL = "https://gzaropyecxfelvihoulw.supabase.co";
+  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_l96-YVp3wreRyeeiBNiOsg_uZvVT4mz";
+
+  let sb = null;
+  let importedRows = [];
+  let lastCredentials = [];
+
+  const $ = (id) => document.getElementById(id);
+  const showMessage = (el, text, type="info") => {
+    el.innerHTML = "";
+    const div = document.createElement("div");
+    div.className = `alert ${type}`;
+    div.textContent = text;
+    el.appendChild(div);
+  };
+
+  function init() {
+    if (!window.supabase) {
+      showMessage($("loginMsg"), "Library Supabase gagal dimuat. Periksa koneksi internet.", "error");
+      return;
+    }
+    if (SUPABASE_URL.startsWith("ISI_") || SUPABASE_PUBLISHABLE_KEY.startsWith("ISI_")) {
+      showMessage($("loginMsg"), "Konfigurasi belum diisi. Masukkan Project URL dan Publishable Key pada bagian konfigurasi file index.html.", "info");
+      return;
+    }
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+    checkSession();
+  }
+
+  async function checkSession() {
+    const { data } = await sb.auth.getSession();
+    if (data.session) await enterApp(data.session.user);
+  }
+
+  $("loginBtn").addEventListener("click", async () => {
+    const email = $("email").value.trim();
+    const password = $("password").value;
+    if (!email || !password) return showMessage($("loginMsg"), "Isi email dan password.", "error");
+    $("loginBtn").disabled = true;
+    $("loginBtn").textContent = "Memeriksa...";
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    $("loginBtn").disabled = false;
+    $("loginBtn").textContent = "Masuk";
+    if (error) return showMessage($("loginMsg"), "Login gagal. Periksa email dan password.", "error");
+    await enterApp(data.user);
+  });
+
+  async function enterApp(user) {
+    const { data: profile, error } = await sb.from("profiles").select("full_name, role").eq("id", user.id).single();
+    if (error || !profile || profile.role !== "admin") {
+      await sb.auth.signOut();
+      return showMessage($("loginMsg"), "Akun ini tidak memiliki hak administrator.", "error");
+    }
+    $("loginPanel").classList.add("hidden");
+    $("appPanel").classList.remove("hidden");
+    $("welcome").textContent = `Selamat datang, ${profile.full_name}`;
+    await loadStats();
+    await loadStudents();
+  }
+
+  $("logoutBtn").addEventListener("click", async () => {
+    await sb.auth.signOut();
+    $("appPanel").classList.add("hidden");
+    $("loginPanel").classList.remove("hidden");
+  });
+
+  async function loadStats() {
+    const tables = ["students","classes","teachers","questions"];
+    const ids = ["studentCount","classCount","teacherCount","questionCount"];
+    for (let i=0;i<tables.length;i++) {
+      const { count, error } = await sb.from(tables[i]).select("*", {count:"exact", head:true});
+      $(ids[i]).textContent = error ? "—" : count;
+    }
+  }
+
+  document.querySelectorAll(".tabs button").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll(".tabs button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    ["importTab","studentsTab"].forEach(id => $(id).classList.toggle("hidden", id !== btn.dataset.tab));
+  }));
+
+  $("templateBtn").addEventListener("click", () => {
+    const csv = "NISN,NIS,Nama Lengkap,Kelas,JK\n0081234567,123456,Ahmad,6A,L\n0081234568,123457,Aisyah,6A,P\n";
+    const blob = new Blob(["\uFEFF"+csv], {type:"text/csv;charset=utf-8"});
+    downloadBlob(blob, "template_siswa_simkp.csv");
+  });
+
+  function downloadBlob(blob, filename) {
+    const a = document.createElement("a");
+    const url = URL.createObjectURL(blob);
+    a.href = url; a.download = filename; a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function normalizeHeader(h) {
+    return String(h ?? "").trim().toLowerCase().replace(/[\s_-]+/g,"");
+  }
+
+  $("excelFile").addEventListener("change", async (e) => {
+    importedRows = [];
+    $("importBtn").disabled = true;
+    $("credentialsBtn").classList.add("hidden");
+    $("resultArea").innerHTML = "";
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const data = await file.arrayBuffer();
+      const wb = XLSX.read(data, {type:"array", raw:false});
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const raw = XLSX.utils.sheet_to_json(sheet, {defval:"", raw:false});
+      importedRows = raw.map(r => {
+        const obj = {};
+        Object.keys(r).forEach(k => obj[normalizeHeader(k)] = String(r[k] ?? "").trim());
+        return {
+          nisn: obj.nisn || "",
+          nis: obj.nis || "",
+          full_name: obj.namalengkap || obj.nama || obj.fullname || "",
+          kelas: (obj.kelas || obj.class || "").toUpperCase(),
+          gender: (obj.jk || obj.gender || obj.jeniskelamin || "").toUpperCase()
+        };
+      });
+      const valid = importedRows.filter(r => r.nisn && r.nis && r.full_name && r.kelas);
+      $("previewInfo").textContent = `${file.name}: ${importedRows.length} baris terbaca, ${valid.length} baris memiliki kolom wajib. Maksimal 100 siswa per proses.`;
+      const tbody = $("previewTable").querySelector("tbody");
+      tbody.innerHTML = "";
+      importedRows.slice(0,10).forEach(r => {
+        const tr = document.createElement("tr");
+        [r.nisn,r.nis,r.full_name,r.kelas,r.gender].forEach(v => {const td=document.createElement("td");td.textContent=v;tr.appendChild(td);});
+        tbody.appendChild(tr);
+      });
+      $("previewTable").classList.toggle("hidden", importedRows.length === 0);
+      $("importBtn").disabled = importedRows.length === 0 || importedRows.length > 100 || valid.length !== importedRows.length;
+    } catch (err) {
+      showMessage($("importMsg"), "File tidak dapat dibaca. Pastikan format Excel atau CSV benar.", "error");
+    }
+  });
+
+  $("importBtn").addEventListener("click", async () => {
+    if (!importedRows.length) return;
+    if (!confirm(`Import ${importedRows.length} akun siswa? Password awal setiap siswa adalah NIS.`)) return;
+    $("importBtn").disabled = true;
+    $("importBtn").textContent = "Mengimpor...";
+    $("importMsg").innerHTML = "";
+    const { data, error } = await sb.functions.invoke("import-students", { body: { rows: importedRows } });
+    $("importBtn").disabled = false;
+    $("importBtn").textContent = "Import akun siswa";
+    if (error) {
+      showMessage($("importMsg"), "Import gagal. Periksa deployment Edge Function, token admin, dan Logs Supabase.", "error");
+      return;
+    }
+    showMessage($("importMsg"), `Selesai: ${data.berhasil} berhasil, ${data.gagal} gagal dari ${data.total} baris.`, data.gagal ? "info" : "ok");
+    lastCredentials = importedRows.filter(r => data.results?.some(x => x.nisn === r.nisn && x.status === "berhasil"));
+    if (lastCredentials.length) $("credentialsBtn").classList.remove("hidden");
+    $("resultArea").innerHTML = "";
+    const table = document.createElement("table");
+    table.innerHTML = "<thead><tr><th>Baris</th><th>NISN</th><th>Nama</th><th>Status</th><th>Keterangan</th></tr></thead>";
+    const tbody = document.createElement("tbody");
+    (data.results || []).forEach(r => {
+      const tr = document.createElement("tr");
+      [r.row,r.nisn,r.name,r.status,r.message || "—"].forEach(v => {const td=document.createElement("td");td.textContent=v;tr.appendChild(td);});
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody); $("resultArea").appendChild(table);
+    await loadStats(); await loadStudents();
+  });
+
+  $("credentialsBtn").addEventListener("click", () => {
+    const rows = [["NISN","NIS","Nama Lengkap","Username","Password Awal"], ...lastCredentials.map(r => [r.nisn,r.nis,r.full_name,r.nisn,r.nis])];
+    const csv = rows.map(row => row.map(v => `"${String(v).replace(/"/g,'""')}"`).join(",")).join("\r\n");
+    downloadBlob(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}),"kartu_akun_siswa_simkp.csv");
+    alert("File berisi password awal. Simpan dengan aman dan bagikan secara pribadi kepada siswa.");
+  });
+
+  $("refreshStudents").addEventListener("click", loadStudents);
+  $("classFilter").addEventListener("change", loadStudents);
+
+  async function loadStudents() {
+    if (!sb) return;
+    let query = sb.from("students").select("nisn, nis, full_name, gender, classes(class_name)").order("full_name").limit(500);
+    const { data, error } = await query;
+    const area = $("studentTable");
+    area.innerHTML = "";
+    if (error) {
+      area.textContent = "Data siswa belum dapat dimuat. Periksa kebijakan RLS.";
+      return;
+    }
+    const selected = $("classFilter").value;
+    const filtered = (data || []).filter(s => !selected || s.classes?.class_name === selected);
+    if (!filtered.length) { area.textContent = "Belum ada data siswa untuk ditampilkan."; return; }
+    const table = document.createElement("table");
+    table.innerHTML = "<thead><tr><th>NISN</th><th>NIS</th><th>Nama</th><th>Kelas</th><th>JK</th></tr></thead>";
+    const tbody = document.createElement("tbody");
+    filtered.forEach(s => {
+      const tr = document.createElement("tr");
+      [s.nisn,s.nis,s.full_name,s.classes?.class_name || "—",s.gender || "—"].forEach(v => {const td=document.createElement("td");td.textContent=v || "—";tr.appendChild(td);});
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody); area.appendChild(table);
+  }
+
+  init();
+</script>
+</body>
+</html>
