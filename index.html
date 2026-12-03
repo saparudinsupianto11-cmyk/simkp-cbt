@@ -122,58 +122,62 @@
 
   
 async function enterApp(user) {
-  const { data: profile, error } = await sb
-    .from("profiles")
-    .select("full_name, role")
-    .eq("id", user.id)
-    .single();
+    // Baca profil milik akun yang baru saja berhasil login.
+    const { data: profile, error } = await sb
+      .from("profiles")
+      .select("id, full_name, role")
+      .eq("id", user.id)
+      .maybeSingle();
 
-  if (error) {
-    console.error("PROFILE ERROR:", error);
+    if (error) {
+      console.error("Gagal membaca profil administrator:", error);
+      showMessage(
+        $("loginMsg"),
+        `Gagal membaca profil: ${error.message} (kode: ${error.code || "tanpa kode"})`,
+        "error"
+      );
+      return;
+    }
 
-    await sb.auth.signOut();
+    if (!profile) {
+      showMessage(
+        $("loginMsg"),
+        "Login berhasil, tetapi profil untuk akun ini tidak ditemukan.",
+        "error"
+      );
+      return;
+    }
 
-    showMessage(
-      $("loginMsg"),
-      "Gagal membaca profil: " + error.message +
-      " (Kode: " + error.code + ")",
-      "error"
-    );
-    return;
+    if (String(profile.role || "").toLowerCase() !== "admin") {
+      showMessage(
+        $("loginMsg"),
+        `Akun berhasil login, tetapi role pada profil adalah "${profile.role || "kosong"}", bukan "admin".`,
+        "error"
+      );
+      return;
+    }
+
+    $("loginPanel").classList.add("hidden");
+    $("appPanel").classList.remove("hidden");
+    $("welcome").textContent = `Selamat datang, ${profile.full_name || "Administrator"}`;
+
+    await loadStats();
+    await loadStudents();
   }
 
-  if (!profile) {
-    await sb.auth.signOut();
+  // Pulihkan sesi yang masih aktif ketika halaman dibuka atau di-refresh.
+  async function checkSession() {
+    const { data, error } = await sb.auth.getSession();
 
-    showMessage(
-      $("loginMsg"),
-      "Profil administrator tidak ditemukan.",
-      "error"
-    );
-    return;
+    if (error) {
+      console.error("Gagal memeriksa sesi:", error);
+      return;
+    }
+
+    if (data.session?.user) {
+      await enterApp(data.session.user);
+    }
   }
-
-  if (profile.role !== "admin") {
-    await sb.auth.signOut();
-
-    showMessage(
-      $("loginMsg"),
-      "Role akun bukan admin: " + profile.role,
-      "error"
-    );
-    return;
-  }
-
-  $("loginPanel").classList.add("hidden");
-  $("appPanel").classList.remove("hidden");
-
-  $("welcome").textContent =
-    "Selamat datang, " + profile.full_name;
-
-  await loadStats();
-  await loadStudents();
-}
-
 
   $("loginBtn").addEventListener("click", async () => {
     const email = $("email").value.trim();
@@ -184,23 +188,11 @@ async function enterApp(user) {
     const { data, error } = await sb.auth.signInWithPassword({ email, password });
     $("loginBtn").disabled = false;
     $("loginBtn").textContent = "Masuk";
-    if (error) return showMessage($("loginMsg"), "Login gagal. Periksa email dan password.", "error");
+    if (error) return showMessage($("loginMsg"), `Login gagal: ${error.message}`, "error");
     await enterApp(data.user);
   });
 
-  async function enterApp(user) {
-    const { data: profile, error } = await sb.from("profiles").select("full_name, role").eq("id", user.id).single();
-    if (error || !profile || profile.role !== "admin") {
-      await sb.auth.signOut();
-      return showMessage($("loginMsg"), "Akun ini tidak memiliki hak administrator.", "error");
-    }
-    $("loginPanel").classList.add("hidden");
-    $("appPanel").classList.remove("hidden");
-    $("welcome").textContent = `Selamat datang, ${profile.full_name}`;
-    await loadStats();
-    await loadStudents();
-  }
-
+  
   $("logoutBtn").addEventListener("click", async () => {
     await sb.auth.signOut();
     $("appPanel").classList.add("hidden");
