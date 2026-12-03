@@ -120,10 +120,60 @@
     checkSession();
   }
 
-  async function checkSession() {
-    const { data } = await sb.auth.getSession();
-    if (data.session) await enterApp(data.session.user);
+  
+async function enterApp(user) {
+  const { data: profile, error } = await sb
+    .from("profiles")
+    .select("full_name, role")
+    .eq("id", user.id)
+    .single();
+
+  if (error) {
+    console.error("PROFILE ERROR:", error);
+
+    await sb.auth.signOut();
+
+    showMessage(
+      $("loginMsg"),
+      "Gagal membaca profil: " + error.message +
+      " (Kode: " + error.code + ")",
+      "error"
+    );
+    return;
   }
+
+  if (!profile) {
+    await sb.auth.signOut();
+
+    showMessage(
+      $("loginMsg"),
+      "Profil administrator tidak ditemukan.",
+      "error"
+    );
+    return;
+  }
+
+  if (profile.role !== "admin") {
+    await sb.auth.signOut();
+
+    showMessage(
+      $("loginMsg"),
+      "Role akun bukan admin: " + profile.role,
+      "error"
+    );
+    return;
+  }
+
+  $("loginPanel").classList.add("hidden");
+  $("appPanel").classList.remove("hidden");
+
+  $("welcome").textContent =
+    "Selamat datang, " + profile.full_name;
+
+  await loadStats();
+  await loadStudents();
+}
+
 
   $("loginBtn").addEventListener("click", async () => {
     const email = $("email").value.trim();
